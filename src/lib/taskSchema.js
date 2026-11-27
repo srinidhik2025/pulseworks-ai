@@ -17,6 +17,12 @@ export const taskSchema = z.object({
   tag: z.string().trim().min(2, 'Add a category (at least 2 characters).').max(24, 'Category is too long.')
 });
 
-export function validateTask(values) {
+export function validateTask(values, { allowPastDueDate = false } = {}) {
+  if (allowPastDueDate && values.dueDate < new Date().toISOString().slice(0, 10)) {
+    const result = taskSchema.safeParse({ ...values, dueDate: new Date().toISOString().slice(0, 10) });
+    return result.success
+      ? { ...result, data: { ...result.data, dueDate: values.dueDate } }
+      : result;
+  }
   return taskSchema.safeParse(values);
 }

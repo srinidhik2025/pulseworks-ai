@@ -1,61 +1,69 @@
-# PulseWorks AI — Secure Enterprise Workspace
+# PulseWorks AI — React Workspace
 
-A responsive React + Vite starter for the first milestone of PulseWorks AI:
+A responsive React + Vite workspace that runs entirely in the browser:
 - Dynamic environment/system banner
 - Dashboard shell with responsive navbar and sidebar
-- Task cards and task creation
-- Strict client-side task validation using Zod
+- URL navigation for Overview, Tasks, Analytics, and Settings
+- Task listing, creation, editing, deletion, search, and status/priority filters
+- Task analytics and local workspace preferences
+- Read-only sample-user data from JSONPlaceholder
+- Task form validation using Zod
+- Task persistence in browser local storage
 
 ## Requirements
 - Node.js 18+ (Node.js 20 LTS recommended)
 - npm
 
 ## Run locally
-1. Extract the ZIP.
-2. Open the extracted `pulseworks-ai` folder in VS Code.
-3. Open a terminal in that folder.
-4. Install packages:
+1. Open the `pulseworks-ai` folder in VS Code.
+2. Open a terminal in that folder.
+3. Install packages:
    ```bash
    npm install
    ```
-5. Create your local environment file:
-   - Windows CMD: `copy .env.example .env`
-   - macOS/Linux: `cp .env.example .env`
-6. Start the development server:
+4. Start the frontend development server:
    ```bash
    npm run dev
    ```
-7. Open the URL printed by Vite, usually http://localhost:5173.
+5. Open the URL printed by Vite, usually http://localhost:5173.
+
+Task data and workspace preferences are saved in this browser's local storage. Tasks are seeded with sample data on first run. Analytics fetches up to five public demo users from JSONPlaceholder over HTTPS; the request uses no API key and sends no workspace data. No backend or environment file is required. Local data is not shared across devices.
 
 ## Build for production
 ```bash
 npm run build
-npm run preview
+npm start
 ```
+`npm start` previews the built frontend. Run `npm run build` first.
 
 ## Project structure
 ```text
 pulseworks-ai/
 ├── public/
+├── server/
+│   └── index.js (not used by the frontend run commands)
 ├── src/
 │   ├── components/
+│   │   ├── AnalyticsPage.jsx
 │   │   ├── Navbar.jsx
+│   │   ├── SettingsPage.jsx
 │   │   ├── Sidebar.jsx
 │   │   ├── SystemBanner.jsx
 │   │   ├── TaskCard.jsx
 │   │   └── TaskForm.jsx
 │   ├── data/tasks.js
-│   ├── lib/taskSchema.js
+│   ├── lib/
+│   │   ├── externalApi.js
+│   │   ├── taskStorage.js
+│   │   ├── workspaceSettings.js
+│   │   └── taskSchema.js
 │   ├── App.jsx
 │   ├── main.jsx
-│   └── styles.css
-├── .env.example
+│   ├── styles.css
+│   └── workspace-pages.css
 ├── index.html
 └── package.json
 ```
 
 ## Notes
-This ZIP implements the frontend milestone only. Authentication, database persistence,
-cloud attachments, real-time collaboration and RAG document AI are planned integrations,
-not represented as production-ready services yet. Never commit `.env` or expose server
-secrets in browser-side `VITE_` variables.
+The `server/` folder is retained in the project, but the development and preview commands do not start or connect to it. Authentication, cloud storage, real-time collaboration, and AI document search are not connected.
