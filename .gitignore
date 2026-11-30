@@ -4,3 +4,6 @@ dist
 .env.local
 .DS_Store
 server/.data/
+.env
+.env.*
+!.env.example
