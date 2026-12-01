@@ -3,13 +3,14 @@ import express from 'express';
 import mongoose from 'mongoose';
 import Task from '../models/Task.js';
 import sanitizeInput from '../middleware/sanitizeInput.js';
+import upload from '../middleware/upload.js';
+import cloudinary from '../config/cloudinary.js';
 
 const router = express.Router();
 
-// Apply sanitization to incoming request bodies
 router.use(sanitizeInput);
 
-// Only allow these task fields
+// Allowed task fields
 const allowedFields = [
   'title',
   'description',
@@ -36,7 +37,6 @@ const getAllowedFields = (body = {}) => {
 router.post('/', async (req, res, next) => {
   try {
     const taskData = getAllowedFields(req.body);
-
     const task = await Task.create(taskData);
 
     res.status(201).json({
@@ -136,6 +136,77 @@ router.patch('/:id', async (req, res, next) => {
     next(error);
   }
 });
+
+// UPLOAD TASK ATTACHMENT
+router.post(
+  '/:id/attachments',
+  upload.single('attachment'),
+  async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid task ID'
+        });
+      }
+
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select an image'
+        });
+      }
+
+      const task = await Task.findById(req.params.id);
+
+      if (!task) {
+        return res.status(404).json({
+          success: false,
+          message: 'Task not found'
+        });
+      }
+
+      // Upload image to Cloudinary
+      const result = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: 'pulseworks/task-attachments',
+            resource_type: 'image'
+          },
+          (error, result) => {
+            if (error) {
+              reject(error);
+            } else {
+              resolve(result);
+            }
+          }
+        );
+
+        stream.end(req.file.buffer);
+      });
+
+      // Save HTTPS URL in MongoDB
+      const attachment = {
+        url: result.secure_url,
+        publicId: result.public_id,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        size: req.file.size
+      };
+
+      task.attachments.push(attachment);
+      await task.save();
+
+      res.status(201).json({
+        success: true,
+        message: 'Attachment uploaded successfully',
+        data: attachment
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 // DELETE TASK
 router.delete('/:id', async (req, res, next) => {

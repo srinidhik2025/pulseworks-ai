@@ -1,55 +1,103 @@
-import { initialTasks } from '../data/tasks.js';
 
-const storageKey = 'pulseworks.tasks';
+const API_URL = 'http://localhost:8000/api/tasks';
 
-function saveTasks(tasks) {
-  window.localStorage.setItem(storageKey, JSON.stringify(tasks));
+// Convert MongoDB task response into frontend task format
+function formatTask(task) {
+  return {
+    ...task,
+    id: task._id || task.id,
+    dueDate: task.dueDate
+      ? new Date(task.dueDate).toISOString().slice(0, 10)
+      : '',
+    attachments: task.attachments || []
+  };
 }
 
-function readTasks() {
-  const storedTasks = window.localStorage.getItem(storageKey);
-  if (storedTasks === null) {
-    const tasks = initialTasks.map(task => ({ ...task }));
-    saveTasks(tasks);
-    return tasks;
-  }
-
-  const tasks = JSON.parse(storedTasks);
-  if (!Array.isArray(tasks)) {
-    throw new Error('Saved tasks must be a list.');
-  }
-  return tasks;
-}
-
+// Get all tasks
 export async function getTasks() {
-  return readTasks();
+  const response = await fetch(API_URL);
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Failed to load tasks');
+  }
+
+  return result.data.map(formatTask);
 }
 
+// Create task
 export async function createTask(task) {
-  const tasks = readTasks();
-  const created = { ...task, id: crypto.randomUUID() };
-  tasks.unshift(created);
-  saveTasks(tasks);
-  return created;
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(task)
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Failed to create task');
+  }
+
+  return formatTask(result.data);
 }
 
+// Update task
 export async function updateTask(id, task) {
-  const tasks = readTasks();
-  const index = tasks.findIndex(item => String(item.id) === String(id));
-  if (index < 0) throw new Error('Task not found.');
+  const response = await fetch(`${API_URL}/${id}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(task)
+  });
 
-  const updated = { ...task, id: tasks[index].id };
-  tasks[index] = updated;
-  saveTasks(tasks);
-  return updated;
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Failed to update task');
+  }
+
+  return formatTask(result.data);
 }
 
+// Delete task
 export async function deleteTask(id) {
-  const tasks = readTasks();
-  const index = tasks.findIndex(item => String(item.id) === String(id));
-  if (index < 0) throw new Error('Task not found.');
+  const response = await fetch(`${API_URL}/${id}`, {
+    method: 'DELETE'
+  });
 
-  const [deleted] = tasks.splice(index, 1);
-  saveTasks(tasks);
-  return deleted;
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Failed to delete task');
+  }
+
+  return result;
+}
+
+// Upload task attachment
+export async function uploadTaskAttachment(taskId, file) {
+  const formData = new FormData();
+
+  formData.append('attachment', file);
+
+  const response = await fetch(
+    `${API_URL}/${taskId}/attachments`,
+    {
+      method: 'POST',
+      body: formData
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Attachment upload failed');
+  }
+
+  return result.data;
 }

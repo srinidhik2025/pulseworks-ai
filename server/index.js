@@ -36,7 +36,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Task CRUD API
+// Task CRUD and attachment upload API
 app.use('/api/tasks', taskRoutes);
 
 // User CRUD API
@@ -54,6 +54,31 @@ app.use('/api', (req, res) => {
 app.use((err, req, res, next) => {
   console.error('Server Error:', err);
 
+  // Image size exceeds 5 MB
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({
+      success: false,
+      message: 'Image size must not exceed 5 MB'
+    });
+  }
+
+  // Multiple files not allowed
+  if (err.code === 'LIMIT_FILE_COUNT') {
+    return res.status(400).json({
+      success: false,
+      message: 'Only one image can be uploaded at a time'
+    });
+  }
+
+  // Invalid image format
+  if (err.message?.includes('Only JPG, PNG and WEBP')) {
+    return res.status(400).json({
+      success: false,
+      message: err.message
+    });
+  }
+
+  // MongoDB validation error
   if (err.name === 'ValidationError') {
     return res.status(400).json({
       success: false,
@@ -64,6 +89,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // Invalid MongoDB data format
   if (err.name === 'CastError') {
     return res.status(400).json({
       success: false,
@@ -71,6 +97,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // Duplicate value error
   if (err.code === 11000) {
     return res.status(409).json({
       success: false,
@@ -78,6 +105,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // General server error
   res.status(err.status || 500).json({
     success: false,
     message: err.status ? err.message : 'Internal Server Error'
@@ -90,7 +118,9 @@ const startServer = async () => {
     await connectDB();
 
     app.listen(PORT, () => {
-      console.log(`PulseWorks Backend running at http://localhost:${PORT}`);
+      console.log(
+        `PulseWorks Backend running at http://localhost:${PORT}`
+      );
     });
   } catch (error) {
     console.error('Backend startup failed:', error.message);
