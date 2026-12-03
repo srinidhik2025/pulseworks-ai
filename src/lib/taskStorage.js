@@ -1,5 +1,5 @@
 
-const API_URL = 'http://localhost:8000/api/tasks';
+const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/tasks`;
 
 // Convert MongoDB task response into frontend task format
 function formatTask(task) {
@@ -15,7 +15,9 @@ function formatTask(task) {
 
 // Get all tasks
 export async function getTasks() {
-  const response = await fetch(API_URL);
+  const response = await fetch(API_URL, {
+    credentials: 'include'
+  });
 
   const result = await response.json();
 
@@ -30,6 +32,7 @@ export async function getTasks() {
 export async function createTask(task) {
   const response = await fetch(API_URL, {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json'
     },
@@ -49,6 +52,7 @@ export async function createTask(task) {
 export async function updateTask(id, task) {
   const response = await fetch(`${API_URL}/${id}`, {
     method: 'PATCH',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json'
     },
@@ -67,7 +71,8 @@ export async function updateTask(id, task) {
 // Delete task
 export async function deleteTask(id) {
   const response = await fetch(`${API_URL}/${id}`, {
-    method: 'DELETE'
+    method: 'DELETE',
+    credentials: 'include'
   });
 
   const result = await response.json();
@@ -82,13 +87,13 @@ export async function deleteTask(id) {
 // Upload task attachment
 export async function uploadTaskAttachment(taskId, file) {
   const formData = new FormData();
-
   formData.append('attachment', file);
 
   const response = await fetch(
     `${API_URL}/${taskId}/attachments`,
     {
       method: 'POST',
+      credentials: 'include',
       body: formData
     }
   );

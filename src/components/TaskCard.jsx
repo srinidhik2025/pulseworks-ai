@@ -2,15 +2,24 @@
 import { CalendarDays, MoreHorizontal, Paperclip } from 'lucide-react';
 
 const statusClass = status =>
-  status.toLowerCase().replaceAll(' ', '-');
+  (status || '').toLowerCase().replaceAll(' ', '-');
 
-const initials = assignee =>
-  assignee.trim().split(/\s+/).length > 1
-    ? assignee.trim().split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()
-    : assignee.slice(0, 2).toUpperCase();
+const initials = assignee => {
+  const name = (assignee || 'User').trim();
 
-export default function TaskCard({ task, onEdit, onDelete }) {
+  return name.split(/\s+/).length > 1
+    ? name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()
+    : name.slice(0, 2).toUpperCase();
+};
+
+export default function TaskCard({
+  task,
+  onEdit,
+  onDelete,
+  userRole = 'member'
+}) {
   const attachments = task.attachments || [];
+  const isAdmin = userRole === 'admin';
 
   return (
     <article className="task-card">
@@ -32,13 +41,16 @@ export default function TaskCard({ task, onEdit, onDelete }) {
             <button type="button" onClick={onEdit}>
               Edit task
             </button>
-            <button
-              type="button"
-              className="danger-action"
-              onClick={onDelete}
-            >
-              Delete task
-            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                className="danger-action"
+                onClick={onDelete}
+              >
+                Delete task
+              </button>
+            )}
           </div>
         </details>
       </div>
@@ -51,14 +63,11 @@ export default function TaskCard({ task, onEdit, onDelete }) {
 
       <div className="task-tag">{task.tag}</div>
 
-      {/* Uploaded attachments */}
       {attachments.length > 0 && (
         <div className="task-attachments">
           <div className="attachment-heading">
             <Paperclip size={15} />
-            <span>
-              Attachments ({attachments.length})
-            </span>
+            <span>Attachments ({attachments.length})</span>
           </div>
 
           <div className="attachment-list">
@@ -87,17 +96,20 @@ export default function TaskCard({ task, onEdit, onDelete }) {
       <div className="task-card-footer">
         <span className="due-date">
           <CalendarDays size={15} />
-          {new Date(`${task.dueDate}T00:00:00`).toLocaleDateString(
-            'en-US',
-            { month: 'short', day: 'numeric' }
-          )}
+          {task.dueDate
+            ? new Date(`${task.dueDate}T00:00:00`).toLocaleDateString(
+                'en-US',
+                { month: 'short', day: 'numeric' }
+              )
+            : 'No due date'}
         </span>
 
         <div className="task-meta">
-          <span className={`priority priority-${task.priority.toLowerCase()}`}>
+          <span className={`priority priority-${(task.priority || '').toLowerCase()}`}>
             {task.priority}
           </span>
-          <span className="mini-avatar" title={task.assignee}>
+
+          <span className="mini-avatar" title={task.assignee || 'Unassigned'}>
             {initials(task.assignee)}
           </span>
         </div>

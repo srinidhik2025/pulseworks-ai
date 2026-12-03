@@ -1,69 +1,39 @@
-# PulseWorks AI — React Workspace
+# PulseWorks AI
 
-A responsive React + Vite workspace that runs entirely in the browser:
-- Dynamic environment/system banner
-- Dashboard shell with responsive navbar and sidebar
-- URL navigation for Overview, Tasks, Analytics, and Settings
-- Task listing, creation, editing, deletion, search, and status/priority filters
-- Task analytics and local workspace preferences
-- Read-only sample-user data from JSONPlaceholder
-- Task form validation using Zod
-- Task persistence in browser local storage
+PulseWorks is a React + Vite task workspace backed by an Express API and MongoDB. User registration and login use bcrypt-hashed passwords and a JWT stored only in an HttpOnly cookie. API authorization distinguishes `admin` and `member` roles.
 
 ## Requirements
 - Node.js 18+ (Node.js 20 LTS recommended)
 - npm
+- MongoDB
 
 ## Run locally
-1. Open the `pulseworks-ai` folder in VS Code.
-2. Open a terminal in that folder.
-3. Install packages:
-   ```bash
-   npm install
-   ```
-4. Start the frontend development server:
-   ```bash
-   npm run dev
-   ```
-5. Open the URL printed by Vite, usually http://localhost:5173.
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env`. Set `MONGO_URI` and `JWT_SECRET` (generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`). Keep `.env` private.
+3. Start the API with `npm run server:dev`.
+4. In a second terminal, start the frontend with `npm run dev`, then open the URL printed by Vite.
 
-Task data and workspace preferences are saved in this browser's local storage. Tasks are seeded with sample data on first run. Analytics fetches up to five public demo users from JSONPlaceholder over HTTPS; the request uses no API key and sends no workspace data. No backend or environment file is required. Local data is not shared across devices.
+The frontend API base URL is configurable with `VITE_API_URL` and defaults to `http://localhost:8000/api`. The API allows the frontend origin configured by `CLIENT_URL`.
 
-## Build for production
+## Bootstrap the first admin
+Public registration always creates a member. To create the first admin, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the environment. The password must be 8 to 72 bytes. Then run:
+
+```bash
+npm run server:create-admin
+```
+
+The command refuses to run if an admin already exists. It can promote an existing account only when its password matches `ADMIN_PASSWORD`. After bootstrap, admins can manage users through `/api/users`, including assigning the `admin` or `member` role. User-management endpoints and task deletion are admin-only; authenticated admins and members can use the task read/create/update endpoints.
+
+## Authentication API
+- `POST /api/auth/register` — create a member account.
+- `POST /api/auth/login` — authenticate and set the HttpOnly `pw_token` cookie.
+- `GET /api/auth/me` — return the current authenticated user.
+- `POST /api/auth/logout` — clear the authentication cookie.
+
+## Build and preview
 ```bash
 npm run build
 npm start
 ```
-`npm start` previews the built frontend. Run `npm run build` first.
 
-## Project structure
-```text
-pulseworks-ai/
-├── public/
-├── server/
-│   └── index.js (not used by the frontend run commands)
-├── src/
-│   ├── components/
-│   │   ├── AnalyticsPage.jsx
-│   │   ├── Navbar.jsx
-│   │   ├── SettingsPage.jsx
-│   │   ├── Sidebar.jsx
-│   │   ├── SystemBanner.jsx
-│   │   ├── TaskCard.jsx
-│   │   └── TaskForm.jsx
-│   ├── data/tasks.js
-│   ├── lib/
-│   │   ├── externalApi.js
-│   │   ├── taskStorage.js
-│   │   ├── workspaceSettings.js
-│   │   └── taskSchema.js
-│   ├── App.jsx
-│   ├── main.jsx
-│   ├── styles.css
-│   └── workspace-pages.css
-├── index.html
-└── package.json
-```
-
-## Notes
-The `server/` folder is retained in the project, but the development and preview commands do not start or connect to it. Authentication, cloud storage, real-time collaboration, and AI document search are not connected.
+Task data is stored in MongoDB. Workspace preferences remain local to the browser. Task image uploads require valid Cloudinary credentials in `.env`.

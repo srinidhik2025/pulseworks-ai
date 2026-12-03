@@ -3,10 +3,12 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import cookieParser from 'cookie-parser';
 
 import connectDB from './config/db.js';
 import taskRoutes from './routes/taskRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 
 dotenv.config();
 
@@ -18,15 +20,19 @@ const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 // Security headers
 app.use(helmet());
 
-// CORS restriction
+// CORS configuration with cookie support
 app.use(cors({
   origin: CLIENT_URL,
+  credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// JSON body parser
+// Parse JSON requests
 app.use(express.json({ limit: '10kb' }));
+
+// Parse cookies
+app.use(cookieParser());
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -36,10 +42,13 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Task CRUD and attachment upload API
+// Authentication routes
+app.use('/api/auth', authRoutes);
+
+// Task CRUD and attachment routes
 app.use('/api/tasks', taskRoutes);
 
-// User CRUD API
+// Existing User CRUD routes
 app.use('/api/users', userRoutes);
 
 // 404 handler
@@ -54,7 +63,6 @@ app.use('/api', (req, res) => {
 app.use((err, req, res, next) => {
   console.error('Server Error:', err);
 
-  // Image size exceeds 5 MB
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({
       success: false,
@@ -62,7 +70,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Multiple files not allowed
   if (err.code === 'LIMIT_FILE_COUNT') {
     return res.status(400).json({
       success: false,
@@ -70,7 +77,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Invalid image format
   if (err.message?.includes('Only JPG, PNG and WEBP')) {
     return res.status(400).json({
       success: false,
@@ -78,7 +84,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // MongoDB validation error
   if (err.name === 'ValidationError') {
     return res.status(400).json({
       success: false,
@@ -89,7 +94,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Invalid MongoDB data format
   if (err.name === 'CastError') {
     return res.status(400).json({
       success: false,
@@ -97,7 +101,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Duplicate value error
   if (err.code === 11000) {
     return res.status(409).json({
       success: false,
@@ -105,7 +108,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // General server error
   res.status(err.status || 500).json({
     success: false,
     message: err.status ? err.message : 'Internal Server Error'
@@ -115,6 +117,10 @@ app.use((err, req, res, next) => {
 // Start server after database connection
 const startServer = async () => {
   try {
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+      throw new Error('JWT_SECRET must be set to at least 32 characters');
+    }
+
     await connectDB();
 
     app.listen(PORT, () => {

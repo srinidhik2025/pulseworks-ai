@@ -1,14 +1,24 @@
 
 import express from 'express';
 import mongoose from 'mongoose';
+
 import Task from '../models/Task.js';
 import sanitizeInput from '../middleware/sanitizeInput.js';
 import upload from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
 
+import {
+  protect,
+  authorizeRoles
+} from '../middleware/authMiddleware.js';
+
 const router = express.Router();
 
+// Sanitize incoming data
 router.use(sanitizeInput);
+
+// All task APIs require login
+router.use(protect);
 
 // Allowed task fields
 const allowedFields = [
@@ -33,13 +43,19 @@ const getAllowedFields = (body = {}) => {
   return cleanData;
 };
 
+// ========================================
 // CREATE TASK
+// POST /api/tasks
+// Admin and Member
+// ========================================
+
 router.post('/', async (req, res, next) => {
   try {
     const taskData = getAllowedFields(req.body);
+
     const task = await Task.create(taskData);
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Task created successfully',
       data: task
@@ -49,12 +65,19 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+// ========================================
 // READ ALL TASKS
+// GET /api/tasks
+// Admin and Member
+// ========================================
+
 router.get('/', async (req, res, next) => {
   try {
-    const tasks = await Task.find().sort({ createdAt: -1 });
+    const tasks = await Task.find().sort({
+      createdAt: -1
+    });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: tasks.length,
       data: tasks
@@ -64,7 +87,12 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+// ========================================
 // READ SINGLE TASK
+// GET /api/tasks/:id
+// Admin and Member
+// ========================================
+
 router.get('/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -83,7 +111,7 @@ router.get('/:id', async (req, res, next) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: task
     });
@@ -92,7 +120,12 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
+// ========================================
 // UPDATE TASK
+// PATCH /api/tasks/:id
+// Admin and Member
+// ========================================
+
 router.patch('/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -127,7 +160,7 @@ router.patch('/:id', async (req, res, next) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Task updated successfully',
       data: task
@@ -137,7 +170,12 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
+// ========================================
 // UPLOAD TASK ATTACHMENT
+// POST /api/tasks/:id/attachments
+// Admin and Member
+// ========================================
+
 router.post(
   '/:id/attachments',
   upload.single('attachment'),
@@ -185,7 +223,7 @@ router.post(
         stream.end(req.file.buffer);
       });
 
-      // Save HTTPS URL in MongoDB
+      // Save attachment details in MongoDB
       const attachment = {
         url: result.secure_url,
         publicId: result.public_id,
@@ -195,9 +233,10 @@ router.post(
       };
 
       task.attachments.push(attachment);
+
       await task.save();
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         message: 'Attachment uploaded successfully',
         data: attachment
@@ -208,32 +247,41 @@ router.post(
   }
 );
 
+// ========================================
 // DELETE TASK
-router.delete('/:id', async (req, res, next) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid task ID'
+// DELETE /api/tasks/:id
+// ADMIN ONLY
+// ========================================
+
+router.delete(
+  '/:id',
+  authorizeRoles('admin'),
+  async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid task ID'
+        });
+      }
+
+      const task = await Task.findByIdAndDelete(req.params.id);
+
+      if (!task) {
+        return res.status(404).json({
+          success: false,
+          message: 'Task not found'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Task deleted successfully'
       });
+    } catch (error) {
+      next(error);
     }
-
-    const task = await Task.findByIdAndDelete(req.params.id);
-
-    if (!task) {
-      return res.status(404).json({
-        success: false,
-        message: 'Task not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Task deleted successfully'
-    });
-  } catch (error) {
-    next(error);
   }
-});
+);
 
 export default router;

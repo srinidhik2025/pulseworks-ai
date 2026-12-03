@@ -7,7 +7,8 @@ import {
   ListTodo,
   Plus,
   SlidersHorizontal,
-  Sparkles
+  Sparkles,
+  LogOut
 } from 'lucide-react';
 
 import Navbar from './components/Navbar.jsx';
@@ -15,6 +16,7 @@ import Sidebar from './components/Sidebar.jsx';
 import SystemBanner from './components/SystemBanner.jsx';
 import TaskCard from './components/TaskCard.jsx';
 import TaskForm from './components/TaskForm.jsx';
+import AuthPage from './components/AuthPage.jsx';
 import AnalyticsPage from './components/AnalyticsPage.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
 
@@ -32,6 +34,9 @@ import {
   saveWorkspaceSettings
 } from './lib/workspaceSettings.js';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const AUTH_URL = `${API_URL}/auth`;
+
 const filters = ['All tasks', 'In progress', 'To do', 'Review', 'Done'];
 const routes = ['/', '/tasks', '/analytics', '/settings'];
 
@@ -42,6 +47,9 @@ function currentPath() {
 }
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [tasks, setTasks] = useState([]);
   const [filter, setFilter] = useState('All tasks');
   const [priorityFilter, setPriorityFilter] = useState('All priorities');
@@ -50,15 +58,82 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [actionError, setActionError] = useState('');
+  const [authError, setAuthError] = useState('');
   const [settings, setSettings] = useState(defaultWorkspaceSettings);
   const [settingsError, setSettingsError] = useState('');
 
-  // Load tasks from MongoDB
+  // Check whether the user already has a valid login session
+  async function checkSession() {
+    const response = await fetch(`${AUTH_URL}/me`, {
+      credentials: 'include'
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      setUser(null);
+      const message = result.message || 'Could not verify your login.';
+      setAuthError(message);
+      throw new Error(message);
+    }
+
+    setUser(result.data);
+    setAuthError('');
+  }
+
+  // Check login session when the application opens
   useEffect(() => {
     let active = true;
+
+    async function initializeAuth() {
+      try {
+        const response = await fetch(`${AUTH_URL}/me`, {
+          credentials: 'include'
+        });
+
+        const result = await response.json();
+
+        if (!active) return;
+
+        if (response.ok) {
+          setUser(result.data);
+        } else {
+          setUser(null);
+          if (response.status !== 401) {
+            setAuthError(result.message || 'Could not verify your login.');
+          }
+        }
+      } catch {
+        if (active) {
+          setUser(null);
+          setAuthError('Cannot connect to the authentication server.');
+        }
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    }
+
+    initializeAuth();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load tasks only after successful authentication
+  useEffect(() => {
+    if (!user) {
+      setTasks([]);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setStorageError('');
 
     getTasks()
       .then(result => {
@@ -68,7 +143,9 @@ export default function App() {
         }
       })
       .catch(error => {
-        if (active) setStorageError(error.message);
+        if (active) {
+          setStorageError(error.message);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -77,7 +154,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user]);
 
   // Handle page navigation
   useEffect(() => {
@@ -99,6 +176,36 @@ export default function App() {
       setSettingsError(error.message);
     }
   }, []);
+
+  async function handleLogin() {
+    await checkSession();
+  }
+
+  // Logout
+  async function handleLogout() {
+    try {
+      const response = await fetch(`${AUTH_URL}/logout`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Logout failed');
+      }
+
+      setUser(null);
+      setTasks([]);
+      setShowForm(false);
+      setEditingTask(null);
+      setActionError('');
+      setStorageError('');
+      setAuthError('');
+    } catch (error) {
+      setActionError(error.message);
+    }
+  }
 
   function navigate(destination) {
     if (destination !== window.location.pathname) {
@@ -160,7 +267,6 @@ export default function App() {
       saved = await createTask(values);
     }
 
-    // Keep the saved task in the UI
     setTasks(current => {
       const exists = current.some(
         task => String(task.id) === String(saved.id)
@@ -208,8 +314,13 @@ export default function App() {
     setEditingTask(null);
   }
 
-  // Delete task
+  // Delete task - Admin only
   async function removeTask(task) {
+    if (user?.role !== 'admin') {
+      setActionError('Only Admin users can delete tasks.');
+      return;
+    }
+
     if (!window.confirm(
       `Delete "${task.title}"? This cannot be undone.`
     )) {
@@ -229,6 +340,29 @@ export default function App() {
     }
   }
 
+  // Show loading screen while checking login session
+  if (authLoading) {
+    return (
+      <div style={screenStyles}>
+        Checking your PulseWorks session...
+      </div>
+    );
+  }
+
+  // Show Login and Registration page
+  if (!user) {
+    return (
+      <>
+        {authError && (
+          <p style={{ textAlign: 'center', color: '#c62828' }}>
+            {authError}
+          </p>
+        )}
+        <AuthPage onLogin={handleLogin} />
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <SystemBanner />
@@ -236,8 +370,27 @@ export default function App() {
       <Navbar
         onMenuClick={() => setSidebarOpen(true)}
         onSearchChange={setSearch}
-        memberName={settings.memberName}
+        memberName={user.name || settings.memberName}
       />
+
+      <div style={accountBarStyles}>
+        <span>
+          Signed in as <strong>{user.name}</strong>
+          {' · '}
+          <strong style={{ textTransform: 'capitalize' }}>
+            {user.role}
+          </strong>
+        </span>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          style={logoutButtonStyles}
+        >
+          <LogOut size={15} />
+          Logout
+        </button>
+      </div>
 
       <div className="workspace-layout">
         <Sidebar
@@ -283,7 +436,7 @@ export default function App() {
                   <h1>
                     {path === '/tasks'
                       ? 'Tasks'
-                      : `Good morning, ${settings.memberName.split(' ')[0]}`}
+                      : `Good morning, ${(user.name || settings.memberName).split(' ')[0]}`}
                     {' '}
                     <span className="wave">✦</span>
                   </h1>
@@ -426,6 +579,7 @@ export default function App() {
                       <TaskCard
                         key={task.id}
                         task={task}
+                        userRole={user.role}
                         onEdit={() => {
                           setEditingTask(task);
                           setShowForm(true);
@@ -476,3 +630,35 @@ export default function App() {
     </div>
   );
 }
+
+const screenStyles = {
+  minHeight: '100vh',
+  display: 'grid',
+  placeItems: 'center',
+  fontFamily: 'Arial, sans-serif',
+  color: '#444'
+};
+
+const accountBarStyles = {
+  display: 'flex',
+  justifyContent: 'flex-end',
+  alignItems: 'center',
+  gap: '16px',
+  padding: '10px 28px',
+  background: '#ffffff',
+  borderBottom: '1px solid #eeeeF3',
+  fontSize: '13px',
+  color: '#555'
+};
+
+const logoutButtonStyles = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '8px 12px',
+  border: '1px solid #e2e2ea',
+  borderRadius: '8px',
+  background: '#ffffff',
+  cursor: 'pointer',
+  color: '#444'
+};

@@ -9,16 +9,19 @@
     "start": "vite preview",
     "preview": "vite preview",
     "server:dev": "nodemon server/index.js",
-    "server:start": "node server/index.js"
+    "server:start": "node server/index.js",
+    "server:create-admin": "node server/scripts/createAdmin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-mongo-sanitize": "^2.2.0",
     "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.468.0",
     "mongoose": "^9.13.1",
     "multer": "^2.5.0",
