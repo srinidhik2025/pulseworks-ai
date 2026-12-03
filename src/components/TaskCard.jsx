@@ -1,119 +1,254 @@
 
-import { CalendarDays, MoreHorizontal, Paperclip } from 'lucide-react';
+import { useState } from 'react';
+import {
+  CalendarDays,
+  MoreHorizontal,
+  Paperclip,
+  Sparkles,
+  Pencil,
+  Trash2
+} from 'lucide-react';
+
+import { generateTaskSummary } from '../lib/aiSummary';
 
 const statusClass = status =>
-  (status || '').toLowerCase().replaceAll(' ', '-');
+  (status || 'To Do').toLowerCase().replaceAll(' ', '-');
 
 const initials = assignee => {
-  const name = (assignee || 'User').trim();
+  if (!assignee) return 'NA';
 
-  return name.split(/\s+/).length > 1
-    ? name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase()
-    : name.slice(0, 2).toUpperCase();
+  const name =
+    typeof assignee === 'string'
+      ? assignee
+      : assignee.name || '';
+
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .map(word => word[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
 };
 
-export default function TaskCard({
+function TaskCard({
   task,
   onEdit,
   onDelete,
   userRole = 'member'
 }) {
-  const attachments = task.attachments || [];
-  const isAdmin = userRole === 'admin';
+  const [summary, setSummary] = useState('');
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Generate AI Task Summary
+  const handleGenerateSummary = async () => {
+    try {
+      setSummaryLoading(true);
+      setSummaryError('');
+      setSummary('');
+
+      const result = await generateTaskSummary(task);
+      setSummary(result);
+    } catch (error) {
+      setSummaryError(
+        error.message || 'Unable to generate summary.'
+      );
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const assigneeName =
+    typeof task.assignee === 'string'
+      ? task.assignee
+      : task.assignee?.name || 'Unassigned';
 
   return (
-    <article className="task-card">
-      <div className="task-card-top">
-        <span className={`status-pill ${statusClass(task.status)}`}>
-          <i />
-          {task.status}
+    <div className="task-card">
+
+      {/* Task Header */}
+      <div className="task-card-header">
+
+        <span className={`task-status ${statusClass(task.status)}`}>
+          {task.status || 'To Do'}
         </span>
 
-        <details className="task-menu">
-          <summary
-            className="more-button"
-            aria-label={`More options for ${task.title}`}
+        {/* Three Dot Menu */}
+        <div className="task-menu">
+
+          <button
+            type="button"
+            className="task-menu-button"
+            onClick={() => setMenuOpen(previous => !previous)}
+            title="Task options"
+            aria-label="Task options"
+            aria-expanded={menuOpen}
           >
-            <MoreHorizontal size={19} />
-          </summary>
+            <MoreHorizontal size={20} />
+          </button>
 
-          <div className="task-menu-items">
-            <button type="button" onClick={onEdit}>
-              Edit task
-            </button>
+          {menuOpen && (
+            <div className="task-dropdown">
 
-            {isAdmin && (
+              {/* Edit available to Member and Admin */}
               <button
                 type="button"
-                className="danger-action"
-                onClick={onDelete}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEdit?.(task);
+                }}
               >
-                Delete task
+                <Pencil size={15} />
+                Edit Task
               </button>
-            )}
-          </div>
-        </details>
+
+              {/* Delete available only to Admin */}
+              {userRole === 'admin' && (
+                <button
+                  type="button"
+                  className="delete-option"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDelete?.(task);
+                  }}
+                >
+                  <Trash2 size={15} />
+                  Delete Task
+                </button>
+              )}
+
+            </div>
+          )}
+
+        </div>
       </div>
 
-      <h3>{task.title}</h3>
+      {/* Task Details */}
+      <div className="task-card-body">
 
-      <p className="task-description">
-        {task.description || 'No description provided.'}
-      </p>
+        <h3 className="task-title">
+          {task.title}
+        </h3>
 
-      <div className="task-tag">{task.tag}</div>
+        <p className="task-description">
+          {task.description || 'No description provided.'}
+        </p>
 
-      {attachments.length > 0 && (
+        {task.tag && (
+          <span className="task-tag">
+            {task.tag}
+          </span>
+        )}
+
+      </div>
+
+      {/* AI Task Auto-Summarizer */}
+      <div className="ai-summary-section">
+
+        <button
+          type="button"
+          className="ai-summary-button"
+          onClick={handleGenerateSummary}
+          disabled={summaryLoading}
+        >
+          <Sparkles size={16} />
+
+          {summaryLoading
+            ? 'Generating Summary...'
+            : 'Generate AI Summary'}
+        </button>
+
+        {summaryError && (
+          <p className="ai-summary-error">
+            {summaryError}
+          </p>
+        )}
+
+        {summary && (
+          <div className="ai-summary-result">
+
+            <strong>
+              <Sparkles size={15} />
+              AI Task Summary
+            </strong>
+
+            <p>{summary}</p>
+
+          </div>
+        )}
+
+      </div>
+
+      {/* Attachments */}
+      {task.attachments?.length > 0 && (
         <div className="task-attachments">
-          <div className="attachment-heading">
-            <Paperclip size={15} />
-            <span>Attachments ({attachments.length})</span>
-          </div>
 
-          <div className="attachment-list">
-            {attachments.map((attachment, index) => (
+          {task.attachments.map((attachment, index) => {
+
+            const attachmentUrl =
+              typeof attachment === 'string'
+                ? attachment
+                : attachment.url;
+
+            const attachmentName =
+              typeof attachment === 'string'
+                ? `Attachment ${index + 1}`
+                : attachment.name ||
+                  attachment.originalName ||
+                  `Attachment ${index + 1}`;
+
+            return (
               <a
-                key={attachment.publicId || index}
-                href={attachment.url}
+                key={attachment._id || attachment.id || index}
+                href={attachmentUrl}
                 target="_blank"
-                rel="noopener noreferrer"
-                className="attachment-link"
+                rel="noreferrer"
+                className="task-attachment"
               >
-                <img
-                  src={attachment.url}
-                  alt={attachment.originalName || 'Task attachment'}
-                  className="task-attachment-image"
-                />
-                <span>
-                  {attachment.originalName || 'View image'}
-                </span>
+                <Paperclip size={14} />
+                {attachmentName}
               </a>
-            ))}
-          </div>
+            );
+          })}
+
         </div>
       )}
 
+      {/* Task Footer */}
       <div className="task-card-footer">
-        <span className="due-date">
+
+        <div className="task-due-date">
           <CalendarDays size={15} />
-          {task.dueDate
-            ? new Date(`${task.dueDate}T00:00:00`).toLocaleDateString(
-                'en-US',
-                { month: 'short', day: 'numeric' }
-              )
-            : 'No due date'}
-        </span>
 
-        <div className="task-meta">
-          <span className={`priority priority-${(task.priority || '').toLowerCase()}`}>
-            {task.priority}
-          </span>
-
-          <span className="mini-avatar" title={task.assignee || 'Unassigned'}>
-            {initials(task.assignee)}
+          <span>
+            {task.dueDate
+              ? new Date(task.dueDate).toLocaleDateString()
+              : 'No due date'}
           </span>
         </div>
+
+        <span
+          className={`task-priority ${(task.priority || 'medium').toLowerCase()}`}
+        >
+          {task.priority || 'Medium'}
+        </span>
+
+        <div className="task-assignee">
+
+          <span className="assignee-avatar">
+            {initials(task.assignee)}
+          </span>
+
+          <span>{assigneeName}</span>
+
+        </div>
+
       </div>
-    </article>
+
+    </div>
   );
 }
+
+export default TaskCard;
