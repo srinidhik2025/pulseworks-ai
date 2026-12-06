@@ -3,6 +3,10 @@ import express from 'express';
 import mongoose from 'mongoose';
 
 import Task from '../models/Task.js';
+import Activity from '../models/Activity.js';
+import Notification from '../models/Notification.js';
+import User from '../models/User.js';
+
 import sanitizeInput from '../middleware/sanitizeInput.js';
 import upload from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
@@ -14,10 +18,7 @@ import {
 
 const router = express.Router();
 
-// Sanitize incoming data
 router.use(sanitizeInput);
-
-// All task APIs require login
 router.use(protect);
 
 // Allowed task fields
@@ -44,6 +45,137 @@ const getAllowedFields = (body = {}) => {
 };
 
 // ========================================
+// RECORD WORKSPACE ACTIVITY
+// ========================================
+
+const recordActivity = async (req, action, task) => {
+  try {
+    const activity = await Activity.create({
+      actor: req.user.id,
+      action,
+      entityType: 'Task',
+      entityId: task._id,
+      entityTitle: task.title,
+      description: `${req.user.name} ${
+        action === 'task_created'
+          ? 'created'
+          : action === 'task_updated'
+            ? 'updated'
+            : 'deleted'
+      } the task "${task.title}"`
+    });
+
+    const activityData = {
+      _id: activity._id.toString(),
+      actor: req.user.id,
+      actorName: req.user.name,
+      action: activity.action,
+      entityType: activity.entityType,
+      entityId: activity.entityId?.toString() || null,
+      entityTitle: activity.entityTitle,
+      description: activity.description,
+      createdAt: activity.createdAt
+    };
+
+    const io = req.app.get('io');
+
+    if (io) {
+      io.to('workspace').emit('activity:new', activityData);
+    }
+  } catch (error) {
+    console.error('Activity tracking error:', error.message);
+  }
+};
+
+// ========================================
+// CREATE WORKSPACE NOTIFICATIONS
+// ========================================
+
+const createTaskNotifications = async (req, action, task) => {
+  try {
+    const io = req.app.get('io');
+
+    // Find all workspace users except the person
+    // who performed the task operation.
+    const recipients = await User.find({
+      _id: { $ne: req.user.id }
+    }).select('_id').lean();
+
+    console.log('Logged-in user:', req.user.id);
+    console.log('Other users found:', recipients.length);
+
+    if (recipients.length === 0) {
+      return;
+    }
+
+    const notificationDetails = {
+      task_created: {
+        title: 'New Task Created',
+        message: `${req.user.name} created the task "${task.title}"`
+      },
+      task_updated: {
+        title: 'Task Updated',
+        message: `${req.user.name} updated the task "${task.title}"`
+      },
+      task_deleted: {
+        title: 'Task Deleted',
+        message: `${req.user.name} deleted the task "${task.title}"`
+      }
+    };
+
+    const details = notificationDetails[action];
+
+    if (!details) return;
+
+    const notificationDocuments = recipients.map(recipient => ({
+      recipient: recipient._id,
+      sender: req.user.id,
+      type: action,
+      title: details.title,
+      message: details.message,
+      entityId: task._id,
+      isRead: false
+    }));
+
+   
+
+    // Save notifications in MongoDB
+    const savedNotifications = await Notification.insertMany(
+      notificationDocuments
+    );
+
+     console.log('Notifications saved:', savedNotifications.length);
+
+    // Send notification to each user's private socket room
+    if (io) {
+      savedNotifications.forEach(notification => {
+        const recipientId = notification.recipient.toString();
+
+        const notificationData = {
+          _id: notification._id.toString(),
+          sender: req.user.id,
+          senderName: req.user.name,
+          type: notification.type,
+          title: notification.title,
+          message: notification.message,
+          entityId: notification.entityId?.toString() || null,
+          isRead: notification.isRead,
+          createdAt: notification.createdAt
+        };
+
+        io.to(`user:${recipientId}`).emit(
+          'notification:new',
+          notificationData
+        );
+      });
+    }
+  } catch (error) {
+    // Notification failure must not fail a successful task operation.
+    console.error('Task notification error:', error.message);
+  }
+};
+
+// ========================================
 // CREATE TASK
 // POST /api/tasks
 // Admin and Member
@@ -54,6 +186,14 @@ router.post('/', async (req, res, next) => {
     const taskData = getAllowedFields(req.body);
 
     const task = await Task.create(taskData);
+
+    await recordActivity(req, 'task_created', task);
+
+    await createTaskNotifications(
+      req,
+      'task_created',
+      task
+    );
 
     return res.status(201).json({
       success: true,
@@ -68,7 +208,6 @@ router.post('/', async (req, res, next) => {
 // ========================================
 // READ ALL TASKS
 // GET /api/tasks
-// Admin and Member
 // ========================================
 
 router.get('/', async (req, res, next) => {
@@ -90,7 +229,6 @@ router.get('/', async (req, res, next) => {
 // ========================================
 // READ SINGLE TASK
 // GET /api/tasks/:id
-// Admin and Member
 // ========================================
 
 router.get('/:id', async (req, res, next) => {
@@ -123,7 +261,6 @@ router.get('/:id', async (req, res, next) => {
 // ========================================
 // UPDATE TASK
 // PATCH /api/tasks/:id
-// Admin and Member
 // ========================================
 
 router.patch('/:id', async (req, res, next) => {
@@ -160,6 +297,14 @@ router.patch('/:id', async (req, res, next) => {
       });
     }
 
+    await recordActivity(req, 'task_updated', task);
+
+    await createTaskNotifications(
+      req,
+      'task_updated',
+      task
+    );
+
     return res.status(200).json({
       success: true,
       message: 'Task updated successfully',
@@ -173,7 +318,6 @@ router.patch('/:id', async (req, res, next) => {
 // ========================================
 // UPLOAD TASK ATTACHMENT
 // POST /api/tasks/:id/attachments
-// Admin and Member
 // ========================================
 
 router.post(
@@ -204,7 +348,6 @@ router.post(
         });
       }
 
-      // Upload image to Cloudinary
       const result = await new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
           {
@@ -223,7 +366,6 @@ router.post(
         stream.end(req.file.buffer);
       });
 
-      // Save attachment details in MongoDB
       const attachment = {
         url: result.secure_url,
         publicId: result.public_id,
@@ -273,6 +415,14 @@ router.delete(
           message: 'Task not found'
         });
       }
+
+      await recordActivity(req, 'task_deleted', task);
+
+      await createTaskNotifications(
+        req,
+        'task_deleted',
+        task
+      );
 
       return res.status(200).json({
         success: true,

@@ -19,6 +19,8 @@ import TaskForm from './components/TaskForm.jsx';
 import AuthPage from './components/AuthPage.jsx';
 import AnalyticsPage from './components/AnalyticsPage.jsx';
 import SettingsPage from './components/SettingsPage.jsx';
+import ChatPanel from './components/ChatPanel.jsx';
+import ActivityFeed from './components/ActivityFeed.jsx';
 
 import {
   createTask,
@@ -34,7 +36,14 @@ import {
   saveWorkspaceSettings
 } from './lib/workspaceSettings.js';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+import {
+  connectSocket,
+  disconnectSocket
+} from './lib/socket.js';
+
+const API_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+
 const AUTH_URL = `${API_URL}/auth`;
 
 const filters = ['All tasks', 'In progress', 'To do', 'Review', 'Done'];
@@ -65,7 +74,7 @@ export default function App() {
   const [settings, setSettings] = useState(defaultWorkspaceSettings);
   const [settingsError, setSettingsError] = useState('');
 
-  // Check whether the user already has a valid login session
+  // Check login session
   async function checkSession() {
     const response = await fetch(`${AUTH_URL}/me`, {
       credentials: 'include'
@@ -84,7 +93,7 @@ export default function App() {
     setAuthError('');
   }
 
-  // Check login session when the application opens
+  // Initialize authentication
   useEffect(() => {
     let active = true;
 
@@ -102,14 +111,19 @@ export default function App() {
           setUser(result.data);
         } else {
           setUser(null);
+
           if (response.status !== 401) {
-            setAuthError(result.message || 'Could not verify your login.');
+            setAuthError(
+              result.message || 'Could not verify your login.'
+            );
           }
         }
       } catch {
         if (active) {
           setUser(null);
-          setAuthError('Cannot connect to the authentication server.');
+          setAuthError(
+            'Cannot connect to the authentication server.'
+          );
         }
       } finally {
         if (active) setAuthLoading(false);
@@ -123,7 +137,34 @@ export default function App() {
     };
   }, []);
 
-  // Load tasks only after successful authentication
+  // Connect Socket.IO after authentication
+  useEffect(() => {
+    if (!user) {
+      disconnectSocket();
+      return;
+    }
+
+    const socket = connectSocket();
+
+    const handleConnect = () => {
+      console.log('PulseWorks live connection established');
+    };
+
+    const handleConnectError = error => {
+      console.error('Socket connection error:', error.message);
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('connect_error', handleConnectError);
+
+    return () => {
+      socket.off('connect', handleConnect);
+      socket.off('connect_error', handleConnectError);
+      disconnectSocket();
+    };
+  }, [user]);
+
+  // Load tasks
   useEffect(() => {
     if (!user) {
       setTasks([]);
@@ -132,6 +173,7 @@ export default function App() {
     }
 
     let active = true;
+
     setLoading(true);
     setStorageError('');
 
@@ -156,7 +198,7 @@ export default function App() {
     };
   }, [user]);
 
-  // Handle page navigation
+  // Navigation
   useEffect(() => {
     function syncPath() {
       setPath(currentPath());
@@ -244,7 +286,7 @@ export default function App() {
     task => task.status === 'In progress'
   ).length;
 
-  // Save workspace settings
+  // Save settings
   function saveSettings(values) {
     try {
       const saved = saveWorkspaceSettings(values);
@@ -257,7 +299,7 @@ export default function App() {
     }
   }
 
-  // Create/update task and upload optional attachment
+  // Create or update task
   async function saveTask(values, file) {
     let saved;
 
@@ -279,7 +321,7 @@ export default function App() {
         : [saved, ...current];
     });
 
-    // Upload selected image to Cloudinary
+    // Upload optional attachment
     if (file) {
       try {
         const attachment = await uploadTaskAttachment(
@@ -340,7 +382,7 @@ export default function App() {
     }
   }
 
-  // Show loading screen while checking login session
+  // Authentication loading
   if (authLoading) {
     return (
       <div style={screenStyles}>
@@ -349,7 +391,7 @@ export default function App() {
     );
   }
 
-  // Show Login and Registration page
+  // Login and registration
   if (!user) {
     return (
       <>
@@ -358,6 +400,7 @@ export default function App() {
             {authError}
           </p>
         )}
+
         <AuthPage onLogin={handleLogin} />
       </>
     );
@@ -407,6 +450,7 @@ export default function App() {
             <div className="api-error" role="alert">
               <strong>Couldn’t load workspace tasks.</strong>
               <span>{storageError}</span>
+
               <button
                 className="button-secondary"
                 onClick={() => window.location.reload()}
@@ -467,6 +511,7 @@ export default function App() {
 
                   <div>
                     <strong>Your workspace at a glance</strong>
+
                     <p>
                       You have {tasks.length - completed} active tasks.
                       Keep the momentum going — small steps make big progress.
@@ -488,6 +533,7 @@ export default function App() {
                     <div className="stat-icon purple">
                       <ListTodo size={18} />
                     </div>
+
                     <span>Total tasks</span>
                     <strong>{tasks.length}</strong>
                     <small>Across this workspace</small>
@@ -497,6 +543,7 @@ export default function App() {
                     <div className="stat-icon blue">
                       <Clock3 size={18} />
                     </div>
+
                     <span>In progress</span>
                     <strong>{inProgress}</strong>
                     <small>Currently being worked on</small>
@@ -506,6 +553,7 @@ export default function App() {
                     <div className="stat-icon green">
                       <CheckCircle2 size={18} />
                     </div>
+
                     <span>Completed</span>
                     <strong>{completed}</strong>
                     <small>Successfully wrapped up</small>
@@ -529,6 +577,7 @@ export default function App() {
 
                   <label className="filter-button">
                     <SlidersHorizontal size={16} />
+
                     <select
                       aria-label="Filter by priority"
                       value={priorityFilter}
@@ -601,10 +650,22 @@ export default function App() {
                 ) : null}
               </section>
 
+              {/* Live Workspace Chat - Overview only */}
+              {path === '/' && (
+                <ChatPanel currentUser={user} />
+              )}
+
+              {/* Live Workspace Activity Feed - Overview only */}
+              {path === '/' && (
+                <ActivityFeed />
+              )}
+
               <footer className="page-footer">
                 <span>© 2026 PulseWorks AI</span>
+
                 <span>
                   <i className={`footer-dot ${storageError ? 'offline' : ''}`} />
+
                   {storageError
                     ? 'API unavailable'
                     : loading

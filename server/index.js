@@ -5,131 +5,133 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
 
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+
 import connectDB from './config/db.js';
+
+// Routes
+import authRoutes from './routes/authRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
 import userRoutes from './routes/userRoutes.js';
-import authRoutes from './routes/authRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
+import activityRoutes from './routes/activityRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+
+// Socket authentication and handlers
+import socketAuth from './middleware/socketAuth.js';
+import registerSocketHandlers from './socket/socketHandlers.js';
 
 dotenv.config();
 
 const app = express();
+const httpServer = createServer(app);
 
 const PORT = process.env.PORT || 8000;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 
-// Security headers
+const CLIENT_URL =
+  process.env.CLIENT_URL || 'http://localhost:5173';
+
+// Socket.IO configuration
+const io = new Server(httpServer, {
+  cors: {
+    origin: CLIENT_URL,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+  }
+});
+
+// Make Socket.IO available inside Express routes
+app.set('io', io);
+
+// Middleware
 app.use(helmet());
 
-// CORS configuration with cookie support
-app.use(cors({
-  origin: CLIENT_URL,
-  credentials: true,
-  methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(
+  cors({
+    origin: CLIENT_URL,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+  })
+);
 
-// Parse JSON requests
-app.use(express.json({ limit: '10kb' }));
-
-// Parse cookies
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// Socket authentication
+io.use(socketAuth);
+
+// Register Socket.IO event handlers
+registerSocketHandlers(io);
+
 // Health check
-app.get('/api/health', (req, res) => {
+app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'PulseWorks API is running!'
+    message: 'PulseWorks Backend is running',
+    socket: 'Socket.IO enabled'
   });
 });
 
 // Authentication routes
 app.use('/api/auth', authRoutes);
 
-// Task CRUD and attachment routes
+// AI routes
+app.use('/api/ai', aiRoutes);
+
+// Task routes
 app.use('/api/tasks', taskRoutes);
 
-// Existing User CRUD routes
+// User routes
 app.use('/api/users', userRoutes);
 
+// Workspace chat routes
+app.use('/api/chat', chatRoutes);
+
+// Workspace activity routes
+app.use('/api/activities', activityRoutes);
+
+// Workspace notification routes
+app.use('/api/notifications', notificationRoutes);
+
 // 404 handler
-app.use('/api', (req, res) => {
+app.use((req, res) => {
   res.status(404).json({
     success: false,
-    message: 'API endpoint not found'
+    message: 'API route not found.'
   });
 });
 
 // Global error handler
-app.use((err, req, res, next) => {
-  console.error('Server Error:', err);
+app.use((error, req, res, next) => {
+  console.error('Server error:', error.message);
 
-  if (err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({
-      success: false,
-      message: 'Image size must not exceed 5 MB'
-    });
+  if (res.headersSent) {
+    return next(error);
   }
 
-  if (err.code === 'LIMIT_FILE_COUNT') {
-    return res.status(400).json({
-      success: false,
-      message: 'Only one image can be uploaded at a time'
-    });
-  }
-
-  if (err.message?.includes('Only JPG, PNG and WEBP')) {
-    return res.status(400).json({
-      success: false,
-      message: err.message
-    });
-  }
-
-  if (err.name === 'ValidationError') {
-    return res.status(400).json({
-      success: false,
-      message: 'Validation failed',
-      errors: Object.values(err.errors).map(
-        error => error.message
-      )
-    });
-  }
-
-  if (err.name === 'CastError') {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid data format'
-    });
-  }
-
-  if (err.code === 11000) {
-    return res.status(409).json({
-      success: false,
-      message: 'Duplicate value already exists'
-    });
-  }
-
-  res.status(err.status || 500).json({
+  res.status(error.status || 500).json({
     success: false,
-    message: err.status ? err.message : 'Internal Server Error'
+    message: error.message || 'Internal server error.'
   });
 });
 
-// Start server after database connection
+// Start server after MongoDB connection
 const startServer = async () => {
   try {
-    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-      throw new Error('JWT_SECRET must be set to at least 32 characters');
-    }
-
     await connectDB();
 
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
       console.log(
         `PulseWorks Backend running at http://localhost:${PORT}`
       );
+
+      console.log('Socket.IO server initialized');
     });
   } catch (error) {
-    console.error('Backend startup failed:', error.message);
+    console.error('Server startup failed:', error.message);
     process.exit(1);
   }
 };
