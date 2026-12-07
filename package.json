@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "server:dev": "nodemon server/index.js",
     "server:start": "node server/index.js",
-    "server:create-admin": "node server/scripts/createAdmin.js"
+    "server:create-admin": "node server/scripts/createAdmin.js",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -31,11 +32,19 @@
     "react-dom": "^18.3.1",
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
-    "zod": "^3.24.1"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^11.4.0",
     "nodemon": "^3.1.14",
+    "supertest": "^7.3.2",
     "vite": "^6.0.5"
+  },
+  "overrides": {
+    "minimatch": "11.0.10",
+    "ws": "8.23.1",
+    "glob": "14.0.7"
   }
 }
