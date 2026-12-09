@@ -19,7 +19,7 @@ dotenv.config();
 const app = express();
 
 const CLIENT_URL =
-  process.env.CLIENT_URL || 'http://localhost:5173';
+  process.env.CLIENT_URL || 'https://pulseworks-ai-two.vercel.app/';
 
 // Security middleware
 app.use(helmet());
