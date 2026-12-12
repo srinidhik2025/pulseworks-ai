@@ -1,15 +1,23 @@
 
 import express from 'express';
 import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
 
 import Task from '../models/Task.js';
 import Activity from '../models/Activity.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
+import DocumentChunk from '../models/DocumentChunk.js';
 
 import sanitizeInput from '../middleware/sanitizeInput.js';
 import upload from '../middleware/upload.js';
 import cloudinary from '../config/cloudinary.js';
+import {
+  answerAttachmentQuestion,
+  chunkText,
+  embedDocumentChunks,
+  extractDocumentText
+} from '../services/documentQa.js';
 
 import {
   protect,
@@ -17,6 +25,17 @@ import {
 } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+const questionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many document questions. Please try again later.'
+  }
+});
 
 router.use(sanitizeInput);
 router.use(protect);
@@ -335,7 +354,7 @@ router.post(
       if (!req.file) {
         return res.status(400).json({
           success: false,
-          message: 'Please select an image'
+          message: 'Please select a supported attachment.'
         });
       }
 
@@ -348,11 +367,22 @@ router.post(
         });
       }
 
+      const isDocument = [
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'text/plain'
+      ].includes(req.file.mimetype);
+
+      const chunks = isDocument
+        ? chunkText(await extractDocumentText(req.file))
+        : [];
+      const resourceType = isDocument ? 'raw' : 'image';
+
       const result = await new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
           {
             folder: 'pulseworks/task-attachments',
-            resource_type: 'image'
+            resource_type: resourceType
           },
           (error, result) => {
             if (error) {
@@ -366,22 +396,140 @@ router.post(
         stream.end(req.file.buffer);
       });
 
-      const attachment = {
-        url: result.secure_url,
-        publicId: result.public_id,
-        originalName: req.file.originalname,
-        mimeType: req.file.mimetype,
-        size: req.file.size
-      };
+      let attachment;
 
-      task.attachments.push(attachment);
+      try {
+        task.attachments.push({
+          url: result.secure_url,
+          publicId: result.public_id,
+          originalName: req.file.originalname,
+          mimeType: req.file.mimetype,
+          size: req.file.size
+        });
+        attachment = task.attachments[task.attachments.length - 1];
 
-      await task.save();
+        if (isDocument) {
+          const embeddings = await embedDocumentChunks(chunks);
+          await DocumentChunk.insertMany(
+            chunks.map((text, index) => ({
+              taskId: task._id,
+              attachmentId: attachment._id,
+              fileName: req.file.originalname,
+              chunkIndex: index,
+              text,
+              embedding: embeddings[index]
+            }))
+          );
+        }
+
+        await task.save();
+      } catch (error) {
+        try {
+          if (attachment && isDocument) {
+            await DocumentChunk.deleteMany({
+              taskId: task._id,
+              attachmentId: attachment._id
+            });
+          }
+
+          if (attachment) {
+            task.attachments.id(attachment._id)?.deleteOne();
+            await task.save();
+          }
+
+          await cloudinary.uploader.destroy(result.public_id, {
+            resource_type: resourceType
+          });
+        } catch (cleanupError) {
+          console.error('Attachment upload rollback failed:', cleanupError.message);
+        }
+
+        throw error;
+      }
 
       return res.status(201).json({
         success: true,
         message: 'Attachment uploaded successfully',
-        data: attachment
+        data: attachment.toObject()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ========================================
+// ASK QUESTIONS ABOUT A TASK DOCUMENT
+// POST /api/tasks/:id/attachments/:attachmentId/questions
+// ========================================
+
+router.post(
+  '/:id/attachments/:attachmentId/questions',
+  questionLimiter,
+  async (req, res, next) => {
+    try {
+      if (
+        !mongoose.isValidObjectId(req.params.id) ||
+        !mongoose.isValidObjectId(req.params.attachmentId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid task or attachment ID.'
+        });
+      }
+
+      const question =
+        typeof req.body?.question === 'string'
+          ? req.body.question.trim()
+          : '';
+
+      if (!question || question.length > 1000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter a question of 1 to 1000 characters.'
+        });
+      }
+
+      const task = await Task.findById(req.params.id);
+
+      if (!task) {
+        return res.status(404).json({
+          success: false,
+          message: 'Task not found.'
+        });
+      }
+
+      const attachment = task.attachments.id(req.params.attachmentId);
+
+      if (!attachment) {
+        return res.status(404).json({
+          success: false,
+          message: 'Attachment not found.'
+        });
+      }
+
+      if (
+        ![
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'text/plain'
+        ].includes(attachment.mimeType)
+      ) {
+        return res.status(415).json({
+          success: false,
+          message: 'Questions are supported for PDF, DOCX and TXT attachments.'
+        });
+      }
+
+      const result = await answerAttachmentQuestion({
+        taskId: task._id,
+        attachmentId: attachment._id,
+        question
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: result
       });
     } catch (error) {
       next(error);
@@ -415,6 +563,8 @@ router.delete(
           message: 'Task not found'
         });
       }
+
+      await DocumentChunk.deleteMany({ taskId: task._id });
 
       await recordActivity(req, 'task_deleted', task);
 

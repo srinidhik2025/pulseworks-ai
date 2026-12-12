@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { X, Plus, ImagePlus, Paperclip } from 'lucide-react';
+import { X, Plus, Paperclip } from 'lucide-react';
 import { validateTask } from '../lib/taskSchema';
 
 const blank = {
@@ -18,7 +18,10 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = [
   'image/jpeg',
   'image/png',
-  'image/webp'
+  'image/webp',
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain'
 ];
 
 export default function TaskForm({ initialTask, onSubmit, onClose }) {
@@ -54,13 +57,13 @@ export default function TaskForm({ initialTask, onSubmit, onClose }) {
     if (!file) return;
 
     if (!ALLOWED_TYPES.includes(file.type)) {
-      setFileError('Only JPG, PNG and WEBP images are allowed.');
+      setFileError('Only JPG, PNG, WEBP, PDF, DOCX and TXT files are allowed.');
       e.target.value = '';
       return;
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setFileError('Image size must not exceed 5 MB.');
+      setFileError('File size must not exceed 5 MB.');
       e.target.value = '';
       return;
     }
@@ -240,20 +243,20 @@ export default function TaskForm({ initialTask, onSubmit, onClose }) {
                 padding: '10px 14px'
               }}
             >
-              <ImagePlus size={17} />
-              Choose Image
+              <Paperclip size={17} />
+              Choose File
             </label>
 
             <input
               id="task-attachment"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,.pdf,.docx,.txt"
               onChange={handleFileChange}
               style={{ display: 'none' }}
             />
 
             <small>
-              JPG, PNG or WEBP. Maximum file size: 5 MB.
+              Images, PDF, DOCX or TXT. Maximum file size: 5 MB.
             </small>
 
             {selectedFile && (

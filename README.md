@@ -3,7 +3,7 @@
 PulseWorks is a React + Vite task workspace backed by an Express API and MongoDB. User registration and login use bcrypt-hashed passwords and a JWT stored only in an HttpOnly cookie. API authorization distinguishes `admin` and `member` roles.
 
 ## Requirements
-- Node.js 18+ (Node.js 20 LTS recommended)
+- Node.js 22.3+
 - npm
 - MongoDB
 
@@ -48,4 +48,29 @@ npm run build
 npm start
 ```
 
-Task data is stored in MongoDB. Workspace preferences remain local to the browser. Task image uploads require valid Cloudinary credentials in `.env`.
+Task data is stored in MongoDB. Workspace preferences remain local to the browser. Task attachment uploads require valid Cloudinary credentials in `.env`.
+
+## Ask questions about attachment documents
+
+Task attachments support JPG, PNG, WEBP, PDF, DOCX, and TXT files up to 5 MB. PDF, DOCX, and TXT uploads are text-extracted, split into overlapping chunks, embedded with the configured OpenAI-compatible provider, and stored in MongoDB Atlas. Open a task card and select **Ask questions** beside a document to query it; answers are restricted to retrieved excerpts and include section references.
+
+Configure `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_EMBEDDING_MODEL` on the API service. The embedding model must return 1536-dimensional vectors. Document excerpts and questions are sent to this configured AI provider.
+
+Create a MongoDB Atlas Vector Search index on the `document_chunks` collection. Use the index name in `MONGODB_VECTOR_INDEX` (default `document_chunks_vector_index`) and this definition:
+
+```json
+{
+  "fields": [
+    {
+      "type": "vector",
+      "path": "embedding",
+      "numDimensions": 1536,
+      "similarity": "cosine"
+    },
+    { "type": "filter", "path": "taskId" },
+    { "type": "filter", "path": "attachmentId" }
+  ]
+}
+```
+
+Documents without extractable text (such as scanned PDFs) cannot be indexed. Questions are limited to 10 per minute per client.

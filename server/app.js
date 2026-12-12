@@ -84,9 +84,16 @@ app.use((error, req, res, next) => {
     return next(error);
   }
 
-  res.status(error.status || 500).json({
+  const status =
+    error.code === 'LIMIT_FILE_SIZE' ? 413 : error.status || 500;
+  const message =
+    error.code === 'LIMIT_FILE_SIZE'
+      ? 'Attachment size must not exceed 5 MB.'
+      : error.message || 'Internal server error.';
+
+  res.status(status).json({
     success: false,
-    message: error.message || 'Internal server error.'
+    message
   });
 });
 

@@ -1,18 +1,10 @@
 
 import express from 'express';
-import OpenAI from 'openai';
 import rateLimit from 'express-rate-limit';
 import { protect } from '../middleware/authMiddleware.js';
+import createAIClient from '../config/aiClient.js';
 
 const router = express.Router();
-
-// OpenRouter AI client
-const getAIClient = () => {
-  return new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-    baseURL: process.env.OPENAI_BASE_URL
-  });
-};
 
 // Rate limiter: default 5 requests per minute
 const summaryLimiter = rateLimit({
@@ -90,7 +82,7 @@ router.post('/summarize', summaryLimiter, async (req, res) => {
       });
     }
 
-    const client = getAIClient();
+    const client = createAIClient();
 
     // Request AI summary
     const completion = await client.chat.completions.create({

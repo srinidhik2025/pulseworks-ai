@@ -106,3 +106,25 @@ export async function uploadTaskAttachment(taskId, file) {
 
   return result.data;
 }
+
+export async function askAttachmentQuestion(taskId, attachmentId, question) {
+  const response = await fetch(
+    `${API_URL}/${taskId}/attachments/${attachmentId}/questions`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ question })
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || 'Unable to answer the document question');
+  }
+
+  return result.data;
+}

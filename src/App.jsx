@@ -344,7 +344,7 @@ export default function App() {
         );
       } catch (error) {
         setActionError(
-          `Task was saved, but image upload failed: ${error.message}. Edit the task to retry the attachment upload.`
+          `Task was saved, but attachment upload failed: ${error.message}. Edit the task to retry the attachment upload.`
         );
 
         throw error;

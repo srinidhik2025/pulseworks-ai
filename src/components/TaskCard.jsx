@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { generateTaskSummary } from '../lib/aiSummary';
+import { askAttachmentQuestion } from '../lib/taskStorage';
 
 const statusClass = status =>
   (status || 'To Do').toLowerCase().replaceAll(' ', '-');
@@ -41,6 +42,14 @@ function TaskCard({
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [documentQA, setDocumentQA] = useState({
+    attachmentId: '',
+    question: '',
+    answer: '',
+    sources: [],
+    error: '',
+    loading: false
+  });
 
   // Generate AI Task Summary
   const handleGenerateSummary = async () => {
@@ -57,6 +66,39 @@ function TaskCard({
       );
     } finally {
       setSummaryLoading(false);
+    }
+  };
+
+  const handleAskQuestion = async (event, attachmentId) => {
+    event.preventDefault();
+
+    try {
+      setDocumentQA(current => ({
+        ...current,
+        error: '',
+        answer: '',
+        sources: [],
+        loading: true
+      }));
+
+      const result = await askAttachmentQuestion(
+        task.id,
+        attachmentId,
+        documentQA.question
+      );
+
+      setDocumentQA(current => ({
+        ...current,
+        answer: result.answer,
+        sources: result.sources || [],
+        loading: false
+      }));
+    } catch (error) {
+      setDocumentQA(current => ({
+        ...current,
+        error: error.message || 'Unable to answer this document question.',
+        loading: false
+      }));
     }
   };
 
@@ -199,17 +241,116 @@ function TaskCard({
                   attachment.originalName ||
                   `Attachment ${index + 1}`;
 
+            const attachmentId = String(
+              attachment._id || attachment.id || ''
+            );
+            const isDocument = [
+              'application/pdf',
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              'text/plain'
+            ].includes(attachment.mimeType);
+            const isOpen = documentQA.attachmentId === attachmentId;
+
             return (
-              <a
-                key={attachment._id || attachment.id || index}
-                href={attachmentUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="task-attachment"
+              <div
+                key={attachmentId || index}
+                className="task-attachment-item"
               >
-                <Paperclip size={14} />
-                {attachmentName}
-              </a>
+                <a
+                  href={attachmentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="task-attachment"
+                >
+                  <Paperclip size={14} />
+                  {attachmentName}
+                </a>
+
+                {isDocument && attachmentId && (
+                  <>
+                    <button
+                      type="button"
+                      className="document-qa-toggle"
+                      onClick={() => setDocumentQA({
+                        attachmentId: isOpen ? '' : attachmentId,
+                        question: '',
+                        answer: '',
+                        sources: [],
+                        error: '',
+                        loading: false
+                      })}
+                      aria-expanded={isOpen}
+                    >
+                      {isOpen ? 'Close Q&A' : 'Ask questions'}
+                    </button>
+
+                    {isOpen && (
+                      <div className="document-qa">
+                        <form
+                          onSubmit={event =>
+                            handleAskQuestion(event, attachmentId)
+                          }
+                        >
+                          <label htmlFor={`question-${task.id}-${attachmentId}`}>
+                            Ask about {attachmentName}
+                          </label>
+                          <textarea
+                            id={`question-${task.id}-${attachmentId}`}
+                            value={documentQA.question}
+                            onChange={event =>
+                              setDocumentQA(current => ({
+                                ...current,
+                                question: event.target.value
+                              }))
+                            }
+                            placeholder="Ask a question about this document..."
+                            maxLength={1000}
+                            required
+                          />
+                          <small>
+                            Relevant excerpts and your question are sent to the configured AI provider.
+                          </small>
+                          <button
+                            type="submit"
+                            className="ai-summary-button"
+                            disabled={
+                              documentQA.loading ||
+                              !documentQA.question.trim()
+                            }
+                          >
+                            {documentQA.loading
+                              ? 'Searching document...'
+                              : 'Get answer'}
+                          </button>
+                        </form>
+
+                        {documentQA.error && (
+                          <p className="ai-summary-error" role="alert">
+                            {documentQA.error}
+                          </p>
+                        )}
+
+                        {documentQA.answer && (
+                          <div className="ai-summary-result" aria-live="polite">
+                            <strong>Answer</strong>
+                            <p>{documentQA.answer}</p>
+                            {documentQA.sources.length > 0 && (
+                              <small>
+                                Sources:{' '}
+                                {documentQA.sources
+                                  .map(source =>
+                                    `${source.fileName}, section ${source.section}`
+                                  )
+                                  .join('; ')}
+                              </small>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             );
           })}
 

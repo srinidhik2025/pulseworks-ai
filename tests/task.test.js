@@ -97,6 +97,54 @@ describe('PulseWorks Task CRUD API', () => {
     expect(task).not.toBeNull();
   });
 
+  test('POST document questions - should require authentication', async () => {
+    const response = await request(app)
+      .post(
+        '/api/tasks/000000000000000000000000/attachments/000000000000000000000000/questions'
+      )
+      .send({ question: 'What is the delivery date?' });
+
+    expect(response.status).toBe(401);
+  });
+
+  test('POST document questions - should reject questions over 1000 characters', async () => {
+    await loginUser();
+
+    const response = await request(app)
+      .post(
+        '/api/tasks/000000000000000000000000/attachments/000000000000000000000000/questions'
+      )
+      .set('Cookie', cookie)
+      .send({ question: 'x'.repeat(1001) });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/1 to 1000 characters/);
+  });
+
+  test('POST document questions - should reject image attachments', async () => {
+    await loginUser();
+
+    const task = await Task.create({
+      ...taskData,
+      attachments: [{
+        url: 'https://example.com/image.png',
+        publicId: 'image',
+        originalName: 'image.png',
+        mimeType: 'image/png',
+        size: 10
+      }]
+    });
+    const attachment = task.attachments[0];
+
+    const response = await request(app)
+      .post(`/api/tasks/${task._id}/attachments/${attachment._id}/questions`)
+      .set('Cookie', cookie)
+      .send({ question: 'What is in this image?' });
+
+    expect(response.status).toBe(415);
+    expect(response.body.message).toMatch(/PDF, DOCX and TXT/);
+  });
+
   test('GET /api/tasks - should return all tasks', async () => {
     await loginUser();
 

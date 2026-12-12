@@ -96,6 +96,62 @@
   background: #fef2f2;
 }
 
+.task-attachment-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.document-qa-toggle {
+  border: 0;
+  background: transparent;
+  color: #6557ce;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.document-qa {
+  grid-column: 1 / -1;
+  padding: 12px;
+  border: 1px solid #e9e5ff;
+  border-radius: 8px;
+  background: #faf9ff;
+}
+
+.document-qa form {
+  display: grid;
+  gap: 8px;
+}
+
+.document-qa label {
+  color: #4c566a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.document-qa textarea {
+  width: 100%;
+  min-height: 68px;
+  resize: vertical;
+  padding: 9px;
+  border: 1px solid #e4e7ef;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.document-qa .ai-summary-button {
+  justify-self: start;
+  font-size: 11px;
+}
+
+.document-qa .ai-summary-result small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.5;
+}
 
 /* =====================================
    PULSEWORKS LIVE WORKSPACE CHAT

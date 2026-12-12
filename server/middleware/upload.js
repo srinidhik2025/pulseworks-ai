@@ -1,25 +1,35 @@
 
 import multer from 'multer';
+import path from 'node:path';
 
-// Store uploaded image temporarily in memory
 const storage = multer.memoryStorage();
 
-// Allow only image formats
-const fileFilter = (req, file, cb) => {
-  const allowedTypes = [
-    'image/jpeg',
-    'image/png',
-    'image/webp'
-  ];
+const allowedTypes = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': [
+    '.docx'
+  ],
+  'text/plain': ['.txt']
+};
 
-  if (allowedTypes.includes(file.mimetype)) {
+const fileFilter = (req, file, cb) => {
+  const extension = path.extname(file.originalname).toLowerCase();
+  const allowedExtensions = allowedTypes[file.mimetype];
+
+  if (allowedExtensions?.includes(extension)) {
     cb(null, true);
   } else {
-    cb(new Error('Only JPG, PNG and WEBP images are allowed'), false);
+    const error = new Error(
+      'Only JPG, PNG, WEBP, PDF, DOCX and TXT files are allowed.'
+    );
+    error.status = 415;
+    cb(error, false);
   }
 };
 
-// Maximum file size: 5 MB
 const upload = multer({
   storage,
   limits: {
