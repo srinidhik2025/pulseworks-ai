@@ -79,22 +79,34 @@ describe('PulseWorks Authentication API', () => {
       .post('/api/auth/register')
       .send(testUser);
 
-    const response = await request(app)
-      .post('/api/auth/login')
-      .send({
-        email: testUser.email,
-        password: testUser.password
-      });
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
 
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.headers['set-cookie']).toBeDefined();
+    try {
+      const response = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: testUser.email,
+          password: testUser.password
+        });
 
-    expect(
-      response.headers['set-cookie'].some(cookie =>
-        cookie.includes('pw_token=')
-      )
-    ).toBe(true);
+      expect(response.status).toBe(200);
+      expect(response.body.success).toBe(true);
+      expect(response.headers['set-cookie']).toBeDefined();
+      expect(
+        response.headers['set-cookie'].some(cookie =>
+          cookie.includes('pw_token=') &&
+          cookie.includes('SameSite=None') &&
+          cookie.includes('Secure')
+        )
+      ).toBe(true);
+    } finally {
+      if (previousNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousNodeEnv;
+      }
+    }
   });
 
   test('POST /api/auth/login - should reject incorrect credentials', async () => {

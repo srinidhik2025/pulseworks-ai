@@ -1,9 +1,11 @@
 
+import 'dotenv/config';
+
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
+import { getClientOrigins } from './config/clientOrigins.js';
 
 // Routes
 import authRoutes from './routes/authRoutes.js';
@@ -14,23 +16,35 @@ import chatRoutes from './routes/chatRoutes.js';
 import activityRoutes from './routes/activityRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 
-dotenv.config();
-
+const clientOrigins = getClientOrigins();
 const app = express();
-
-const CLIENT_URL =
-  process.env.CLIENT_URL || 'https://pulseworks-ai-two.vercel.app/';
 
 // Security middleware
 app.use(helmet());
 
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin: (origin, callback) => {
+      callback(null, !origin || clientOrigins.includes(origin));
+    },
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']
   })
 );
+
+app.use((req, res, next) => {
+  const isStateChanging = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+  const origin = req.get('origin');
+
+  if (isStateChanging && origin && !clientOrigins.includes(origin)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Request origin is not allowed.'
+    });
+  }
+
+  next();
+});
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));

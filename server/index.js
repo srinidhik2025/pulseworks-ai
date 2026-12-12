@@ -1,11 +1,9 @@
 
-import dotenv from 'dotenv';
-dotenv.config();
-
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 
 import connectDB from './config/db.js';
+import { getClientOrigins } from './config/clientOrigins.js';
 import app from './app.js';
 
 // Socket authentication and handlers
@@ -13,8 +11,7 @@ import socketAuth from './middleware/socketAuth.js';
 import registerSocketHandlers from './socket/socketHandlers.js';
 
 const PORT = process.env.PORT || 8000;
-const CLIENT_URL =
-  process.env.CLIENT_URL || 'http://localhost:5173';
+const clientOrigins = getClientOrigins();
 
 // Create HTTP server
 const httpServer = createServer(app);
@@ -22,9 +19,9 @@ const httpServer = createServer(app);
 // Create Socket.IO server
 const io = new Server(httpServer, {
   cors: {
-    origin: CLIENT_URL,
+    origin: clientOrigins,
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']
   }
 });
 

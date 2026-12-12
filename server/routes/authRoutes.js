@@ -16,7 +16,7 @@ router.use(sanitizeInput);
 const getCookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   maxAge:
     Number(process.env.COOKIE_EXPIRES_IN || 1) *
     24 * 60 * 60 * 1000,
@@ -213,7 +213,7 @@ router.post('/logout', (req, res) => {
   res.clearCookie('pw_token', {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     path: '/'
   });
 
